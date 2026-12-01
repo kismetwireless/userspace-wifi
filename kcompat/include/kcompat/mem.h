@@ -182,5 +182,4 @@ void kc_dev_printk(const char *level, const struct device *dev, const char *fmt,
 #define kzalloc_objs(obj, count, ...) kcalloc(count, sizeof(obj), GFP_KERNEL)
 #define kmalloc_objs(obj, count, ...) kmalloc_array(count, sizeof(obj), GFP_KERNEL)
 
-
 #endif

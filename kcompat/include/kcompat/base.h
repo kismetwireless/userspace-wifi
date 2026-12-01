@@ -598,5 +598,4 @@ static inline void bitmap_or(unsigned long *dst, const unsigned long *a, const u
 /* sort.h: swap is always the plain one here */
 #define sort(base, num, size, cmp, swap) qsort(base, num, size, cmp)
 
-
 #endif

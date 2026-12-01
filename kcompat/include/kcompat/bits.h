@@ -213,5 +213,4 @@ static inline void INIT_HLIST_NODE(struct hlist_node *h) { h->next = NULL; h->pp
 #define field_get(mask, reg) (((reg) & (mask)) / ((mask) & -(mask)))
 #define field_prep(mask, val) (((val) * ((mask) & -(mask))) & (mask))
 
-
 #endif
