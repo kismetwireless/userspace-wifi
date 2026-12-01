@@ -32,7 +32,7 @@ void kc_usb_set_sg(unsigned int tablesize) {
 
 static libusb_context *kc_usb_ctx;
 static pthread_t kc_usb_thread;
-static volatile bool kc_usb_running;
+static bool kc_usb_running;
 static struct usb_driver *kc_usb_drivers;
 
 static void kc_usb_mark_gone(struct usb_device *dev) {
@@ -79,7 +79,7 @@ static void *kc_usb_event_thread(void *arg) {
     kc_current();
     snprintf(current->comm, sizeof(current->comm), "usb-events");
 
-    while (kc_usb_running) {
+    while (__atomic_load_n(&kc_usb_running, __ATOMIC_ACQUIRE)) {
         struct timeval tv = { 0, 100000 };
         libusb_handle_events_timeout_completed(kc_usb_ctx, &tv, NULL);
     }
@@ -99,7 +99,7 @@ int kc_usb_init(void) {
     if ((r = libusb_init(&kc_usb_ctx)) < 0)
         return kc_usb_errno(r);
 
-    kc_usb_running = true;
+    __atomic_store_n(&kc_usb_running, true, __ATOMIC_RELEASE);
     if (pthread_create(&kc_usb_thread, NULL, kc_usb_event_thread, NULL) != 0) {
         libusb_exit(kc_usb_ctx);
         kc_usb_ctx = NULL;
@@ -113,7 +113,7 @@ void kc_usb_exit(void) {
     if (kc_usb_ctx == NULL)
         return;
 
-    kc_usb_running = false;
+    __atomic_store_n(&kc_usb_running, false, __ATOMIC_RELEASE);
     libusb_interrupt_event_handler(kc_usb_ctx);
     pthread_join(kc_usb_thread, NULL);
     libusb_exit(kc_usb_ctx);
@@ -366,13 +366,16 @@ int kc_usb_storage_eject(const struct kc_usb_probe_entry *entry) {
     struct libusb_config_descriptor *cfg;
     libusb_device_handle *h;
     u8 ep_out = 0, ep_in = 0;
-    int intf = entry->intf_index, r, n;
+    int intf = entry->intf_index, ifnum = -1, r, n;
 
     if ((r = libusb_get_active_config_descriptor(entry->dev, &cfg)) < 0)
         return kc_usb_errno(r);
 
+    /* intf_index is the position in the config; claiming takes the interface's own number */
     if (intf >= 0 && intf < cfg->bNumInterfaces && cfg->interface[intf].num_altsetting > 0) {
         const struct libusb_interface_descriptor *id = &cfg->interface[intf].altsetting[0];
+
+        ifnum = id->bInterfaceNumber;
 
         for (int i = 0; i < id->bNumEndpoints; i++) {
             const struct libusb_endpoint_descriptor *ep = &id->endpoint[i];
@@ -396,7 +399,7 @@ int kc_usb_storage_eject(const struct kc_usb_probe_entry *entry) {
 
     libusb_set_auto_detach_kernel_driver(h, 1);
 
-    if ((r = libusb_claim_interface(h, intf)) == 0) {
+    if ((r = libusb_claim_interface(h, ifnum)) == 0) {
         /* Bulk-only command block: START STOP UNIT with LoEj set and Start clear */
         u8 cbw[31] = { 'U', 'S', 'B', 'C', 0x01, 0x00, 0x00, 0x00 };
 
@@ -412,7 +415,7 @@ int kc_usb_storage_eject(const struct kc_usb_probe_entry *entry) {
             libusb_bulk_transfer(h, ep_in, csw, sizeof(csw), &n, 2000);
         }
 
-        libusb_release_interface(h, intf);
+        libusb_release_interface(h, ifnum);
     }
 
     libusb_close(h);
