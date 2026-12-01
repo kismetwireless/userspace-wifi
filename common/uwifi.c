@@ -77,6 +77,10 @@ void uwifi_set_country_choice(const char *alpha2) {
     kc_set_country_choice(alpha2);
 }
 
+void uwifi_set_usb3_switch(bool enable) {
+    kc_set_usb3_switch(enable);
+}
+
 static const char *uwifi_speed_name(int speed) {
     switch (speed) {
         case USB_SPEED_LOW:

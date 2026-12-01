@@ -53,6 +53,10 @@ void uwifi_set_firmware_choice(const char *firmware, const char *boardfile);
 /* Regulatory country for drivers that fix it when firmware loads (mm8108), where the adapter
  * doesn't lock its own; NULL for the driver's default.  Set before opening an adapter. */
 void uwifi_set_country_choice(const char *alpha2);
+/* Lets rtw89 switch an adapter running at USB 2 to USB 3.  The switch re-enumerates the
+ * adapter, so the open that switches fails; it stays at USB 3 until unplugged.  Off by
+ * default.  Set before opening an adapter. */
+void uwifi_set_usb3_switch(bool enable);
 
 /* Sends driver log messages to cb instead of stderr */
 void uwifi_set_log_cb(void (*cb)(void *ctx, int level, const char *msg), void *ctx);

@@ -1145,10 +1145,11 @@ static int rtw89_usb_switch_mode(struct rtw89_dev *rtwdev)
 		return 0;
 	}
 
-	/* kismet: off unless UWIFI_RTW89_USB3 is set; switching re-enumerates the adapter, which
-	 * the libusb host can't follow yet, so the open that switches fails.  An adapter already
-	 * switched (it stays in USB 3 until power is removed) keeps working at 5Gbps. */
-	if (!getenv("UWIFI_RTW89_USB3"))
+	/* uwifi: off unless uwifi_set_usb3_switch() allowed it; switching re-enumerates the
+	 * adapter, which the libusb host can't follow yet, so the open that switches fails.  An
+	 * adapter already switched (it stays in USB 3 until power is removed) keeps working at
+	 * 5Gbps. */
+	if (!kc_usb3_switch_choice())
 		return 0;
 
 	if (rtwdev->chip->chip_gen == RTW89_CHIP_AX)

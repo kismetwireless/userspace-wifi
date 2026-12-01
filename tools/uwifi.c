@@ -39,6 +39,7 @@
 /* Long options without a short form */
 #define OPT_FIRMWARE 256
 #define OPT_BOARDFILE 257
+#define OPT_USB3 258
 
 struct hop_stats {
     struct uwifi_chan chan;
@@ -107,6 +108,8 @@ static void usage(const char *argv0) {
             "  -t, --dwell MS        time per channel (default %d)\n"
             "  -T, --duration S      stop after S seconds\n"
             "  -w, --pcap FILE       write radiotap pcap; '-' for stdout\n"
+            "      --usb3            rtw89: switch an adapter running at USB 2 to USB 3; that open\n"
+            "                        fails, and the adapter reappears at USB 3 until unplugged\n"
             "  -C, --country CC      regulatory country to report to the driver; mm8108: the\n"
             "                        region to boot with, unless the adapter locks its own\n"
             "  -v, --verbose         driver debug logging\n"
@@ -591,6 +594,7 @@ int main(int argc, char *argv[]) {
         { "name", required_argument, NULL, 'N' },
         { "firmware", required_argument, NULL, OPT_FIRMWARE },
         { "boardfile", required_argument, NULL, OPT_BOARDFILE },
+        { "usb3", no_argument, NULL, OPT_USB3 },
         { "help", no_argument, NULL, 'h' },
         { NULL, 0, NULL, 0 },
     };
@@ -605,6 +609,7 @@ int main(int argc, char *argv[]) {
     size_t index = 0;
     bool probe = false;
     int verbose = 0, opt, ret = 1;
+    bool usb3 = false;
     struct capture cap = { 0 };
     struct uwifi_dev *dev;
 
@@ -629,6 +634,7 @@ int main(int argc, char *argv[]) {
             case 'N': name = optarg; break;
             case OPT_FIRMWARE: fw_name = optarg; break;
             case OPT_BOARDFILE: bcf_name = optarg; break;
+            case OPT_USB3: usb3 = true; break;
             default:
                 usage(argv[0]);
                 return opt == 'h' ? 0 : 1;
@@ -661,6 +667,7 @@ int main(int argc, char *argv[]) {
     }
     uwifi_set_firmware_choice(fw_name, bcf_name);
     uwifi_set_country_choice(country);
+    uwifi_set_usb3_switch(usb3);
 
     if (uwifi_init(paths, n_paths, verbose ? 7 : 4) < 0) {
         fprintf(stderr, "could not initialize USB\n");

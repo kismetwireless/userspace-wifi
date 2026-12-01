@@ -476,6 +476,16 @@ const char *kc_country_choice(void) {
     return kc_country;
 }
 
+static bool kc_usb3_switch;
+
+void kc_set_usb3_switch(bool enable) {
+    kc_usb3_switch = enable;
+}
+
+bool kc_usb3_switch_choice(void) {
+    return kc_usb3_switch;
+}
+
 /* Each directory in turn, each name in it, as named and then in each compressed form */
 static int kc_request_firmware_names(const struct firmware **fwp, const char *const *names,
         size_t num_names, struct device *dev, bool warn, enum kc_fw_dirs which) {

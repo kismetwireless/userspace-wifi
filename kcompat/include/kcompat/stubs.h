@@ -423,6 +423,9 @@ const char *kc_firmware_board_choice(void);
  * the driver's own */
 void kc_set_country_choice(const char *alpha2);
 const char *kc_country_choice(void);
+/* Whether drivers that can switch an adapter from USB 2 to USB 3 (rtw89) may do so; off unless set */
+void kc_set_usb3_switch(bool enable);
+bool kc_usb3_switch_choice(void);
 /* Sees each firmware file as it is read, and may replace it (freeing the old data) or
  * refuse it with a negative errno */
 typedef int (*kc_fw_filter_t)(const char *name, uint8_t **data, size_t *len);
