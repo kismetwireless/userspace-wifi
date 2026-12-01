@@ -40,6 +40,7 @@ compressed linux-firmware.
     ./uwifi inject -c 6 -n 100 -i 20                  # broadcast probe requests
     ./uwifi inject -c 6 -a 00:11:22:33:44:55 -R 24    # unicast, at 24 Mbps, counting ACKs
     ./uwifi inject -c 36 -r frames.pcap               # replay an 802.11 or radiotap pcap
+    sudo ./uwifi eject                                # switch an adapter out of its install CD
 
 Channels use Kismet's notation (`6`, `6HT40+`, `36VHT80`); 6GHz channels take a `6g:`
 prefix.  Firmware is searched in `--fw-dir`, `./firmware`, the install firmware directory,
@@ -47,6 +48,12 @@ Kismet's share directory, then on Linux the system firmware directories in the k
 search order (`firmware_class.path`, `/lib/firmware/updates`, `/lib/firmware`).  On Linux, run as root or give the user
 access to the USB device; only the Wi-Fi interface is detached from the kernel driver,
 which rebinds when `uwifi` exits.
+
+Some adapters, such as Realtek's RTL8811CU, RTL8812BU and RTL8912AU, first show up as a
+Windows driver install CD (`0bda:1a2b`).  `uwifi list` notes them, and `uwifi eject` sends
+the SCSI eject that switches them to their Wi-Fi interface, as usb_modeswitch does.  The
+host's storage driver has to let go of the CD first, which macOS only allows as root.
+The adapter stays switched until it loses power.
 
 ## Transmit
 

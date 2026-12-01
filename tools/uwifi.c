@@ -83,14 +83,15 @@ static u64 now_ms(void) {
 static void usage(const char *argv0) {
     fprintf(stderr,
 #ifdef UWIFI_HWSIM
-            "Usage: %s [options] list|info|capture|inject|hwsim\n"
+            "Usage: %s [options] list|info|capture|inject|eject|hwsim\n"
 #else
-            "Usage: %s [options] list|info|capture|inject\n"
+            "Usage: %s [options] list|info|capture|inject|eject\n"
 #endif
             "  list                  list supported USB Wi-Fi adapters\n"
             "  info                  load firmware and show bands, channels, rates and widths\n"
             "  capture               monitor mode with channel hopping\n"
             "  inject                transmit frames on one channel (-c), counting ACKs\n"
+            "  eject                 switch adapters showing their driver install CD to Wi-Fi\n"
 #ifdef UWIFI_HWSIM
             "  hwsim                 run the adapter as a Linux Wi-Fi device through mac80211_hwsim\n"
 #endif
@@ -125,6 +126,21 @@ static void usage(const char *argv0) {
             argv0, DEFAULT_DWELL_MS);
 }
 
+/* Adapters still showing their driver install CD can't be listed or opened until ejected */
+static void note_installers(void) {
+    struct uwifi_dev_info *list;
+    size_t n;
+
+    if (uwifi_list_installers(&list, &n) < 0)
+        return;
+
+    for (size_t i = 0; i < n; i++)
+        fprintf(stderr, "note: %s adapter %04x:%04x at USB %s is showing its driver install CD; "
+                "run 'uwifi eject' to switch it to Wi-Fi\n", list[i].driver, list[i].vid, list[i].pid,
+                list[i].path);
+    free(list);
+}
+
 static int cmd_list(void) {
     struct uwifi_dev_info *list;
     size_t n;
@@ -155,7 +171,65 @@ static int cmd_list(void) {
         free(list);
     }
 
+    note_installers();
+
     return 0;
+}
+
+static int cmd_eject(void) {
+    struct uwifi_dev_info *list;
+    size_t n, ejected = 0, before = 0;
+    int r;
+
+    if ((r = uwifi_list_installers(&list, &n)) < 0) {
+        fprintf(stderr, "could not list USB devices: %d\n", r);
+        return 1;
+    }
+
+    if (n == 0) {
+        fprintf(out, "No adapter install CDs found\n");
+        free(list);
+        return 0;
+    }
+
+    struct uwifi_dev_info *adapters;
+    if (uwifi_list(&adapters, &before) == 0)
+        free(adapters);
+
+    for (size_t i = 0; i < n; i++) {
+        if ((r = uwifi_eject_installer(&list[i])) == 0) {
+            fprintf(out, "Ejected the %s install CD at USB %s\n", list[i].driver, list[i].path);
+            ejected++;
+        } else if (r == -EACCES) {
+            fprintf(stderr, "could not eject the %s install CD at USB %s: the host's storage driver "
+                    "holds it; run as root\n", list[i].driver, list[i].path);
+            break;
+        } else {
+            fprintf(stderr, "could not eject the %s install CD at USB %s: %d\n", list[i].driver,
+                    list[i].path, r);
+            break;
+        }
+    }
+
+    free(list);
+
+    if (ejected == 0)
+        return 1;
+
+    /* The adapters re-enumerate as their Wi-Fi interface after a few seconds */
+    for (int t = 0; t < 100; t++) {
+        size_t now = 0;
+
+        msleep(100);
+        if (uwifi_list(&adapters, &now) == 0)
+            free(adapters);
+        if (now >= before + ejected)
+            break;
+    }
+
+    fprintf(out, "\n");
+    cmd_list();
+    return ejected == n ? 0 : 1;
 }
 
 static void rx_frame(void *ctx, struct ieee80211_hw *hw, const struct ieee80211_rx_status *status,
@@ -596,6 +670,9 @@ int main(int argc, char *argv[]) {
     if (strcmp(cmd, "list") == 0)
         return cmd_list();
 
+    if (strcmp(cmd, "eject") == 0)
+        return cmd_eject();
+
     if (strcmp(cmd, "info") != 0 && strcmp(cmd, "capture") != 0 && strcmp(cmd, "inject") != 0
 #ifdef UWIFI_HWSIM
             && strcmp(cmd, "hwsim") != 0
@@ -611,6 +688,7 @@ int main(int argc, char *argv[]) {
     fprintf(out, "Opening adapter %zu and loading firmware...\n", index);
     if ((dev = uwifi_open(index, OPEN_TIMEOUT_MS)) == NULL) {
         fprintf(stderr, "could not open adapter %zu\n", index);
+        note_installers();
         return 1;
     }
 

@@ -310,6 +310,115 @@ int kc_usb_find_devices(struct kc_usb_probe_entry **list) {
     return found;
 }
 
+int kc_usb_find_ids(const struct usb_device_id *ids, struct kc_usb_probe_entry **list) {
+    libusb_device **devs;
+    ssize_t n;
+    int found = 0;
+
+    *list = NULL;
+
+    if (kc_usb_ctx == NULL)
+        return -ENODEV;
+
+    if ((n = libusb_get_device_list(kc_usb_ctx, &devs)) < 0)
+        return kc_usb_errno((int) n);
+
+    for (ssize_t i = 0; i < n; i++) {
+        struct libusb_device_descriptor d;
+        struct libusb_config_descriptor *cfg = NULL;
+        const struct usb_device_id *match = NULL;
+        int k;
+
+        if (libusb_get_device_descriptor(devs[i], &d) < 0 ||
+                libusb_get_active_config_descriptor(devs[i], &cfg) < 0)
+            continue;
+
+        for (k = 0; k < cfg->bNumInterfaces && match == NULL; k++) {
+            if (cfg->interface[k].num_altsetting == 0)
+                continue;
+            for (const struct usb_device_id *id = ids; id->match_flags != 0 && match == NULL; id++)
+                if (kc_usb_id_match(id, &d, &cfg->interface[k].altsetting[0]))
+                    match = id;
+        }
+
+        libusb_free_config_descriptor(cfg);
+
+        if (match == NULL)
+            continue;
+
+        struct kc_usb_probe_entry *e = calloc(1, sizeof(*e));
+        if (e == NULL)
+            break;
+
+        kc_usb_fill_entry(e, devs[i], &d);
+        e->id = match;
+        e->intf_index = k - 1;
+        e->next = *list;
+        *list = e;
+        found++;
+    }
+
+    libusb_free_device_list(devs, 1);
+    return found;
+}
+
+int kc_usb_storage_eject(const struct kc_usb_probe_entry *entry) {
+    struct libusb_config_descriptor *cfg;
+    libusb_device_handle *h;
+    u8 ep_out = 0, ep_in = 0;
+    int intf = entry->intf_index, r, n;
+
+    if ((r = libusb_get_active_config_descriptor(entry->dev, &cfg)) < 0)
+        return kc_usb_errno(r);
+
+    if (intf >= 0 && intf < cfg->bNumInterfaces && cfg->interface[intf].num_altsetting > 0) {
+        const struct libusb_interface_descriptor *id = &cfg->interface[intf].altsetting[0];
+
+        for (int i = 0; i < id->bNumEndpoints; i++) {
+            const struct libusb_endpoint_descriptor *ep = &id->endpoint[i];
+
+            if ((ep->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) != USB_ENDPOINT_XFER_BULK)
+                continue;
+            if (ep->bEndpointAddress & USB_DIR_IN)
+                ep_in = ep->bEndpointAddress;
+            else
+                ep_out = ep->bEndpointAddress;
+        }
+    }
+
+    libusb_free_config_descriptor(cfg);
+
+    if (ep_out == 0)
+        return -ENOENT;
+
+    if ((r = libusb_open(entry->dev, &h)) < 0)
+        return kc_usb_errno(r);
+
+    libusb_set_auto_detach_kernel_driver(h, 1);
+
+    if ((r = libusb_claim_interface(h, intf)) == 0) {
+        /* Bulk-only command block: START STOP UNIT with LoEj set and Start clear */
+        u8 cbw[31] = { 'U', 'S', 'B', 'C', 0x01, 0x00, 0x00, 0x00 };
+
+        cbw[14] = 6;
+        cbw[15] = 0x1b;
+        cbw[19] = 0x02;
+
+        r = libusb_bulk_transfer(h, ep_out, cbw, sizeof(cbw), &n, 2000);
+
+        /* The device may leave the bus before it sends the status, so its result is ignored */
+        if (r == 0 && ep_in) {
+            u8 csw[13];
+            libusb_bulk_transfer(h, ep_in, csw, sizeof(csw), &n, 2000);
+        }
+
+        libusb_release_interface(h, intf);
+    }
+
+    libusb_close(h);
+    return r < 0 ? kc_usb_errno(r) : 0;
+}
+
 void kc_usb_free_probe(struct kc_usb_probe_entry *list) {
     while (list) {
         struct kc_usb_probe_entry *next = list->next;
