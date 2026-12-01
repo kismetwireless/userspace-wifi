@@ -128,15 +128,29 @@ static void uwifi_fill_info(struct kc_usb_probe_entry **arr, size_t index, struc
     info->speed = uwifi_speed_name(e->speed);
 }
 
+/* Adapter install CDs, which an eject switches to the Wi-Fi interface; driver_info names the
+ * vendor */
+static const struct usb_device_id uwifi_installer_ids[] = {
+    /* Realtek: RTL8811CU/8821CU, RTL8812BU/8822BU, RTL8912AU and others */
+    { USB_DEVICE_AND_INTERFACE_INFO(0x0bda, 0x1a2b, USB_CLASS_MASS_STORAGE, 0x06, 0x50),
+        .driver_info = (kernel_ulong_t) "Realtek" },
+    {}
+};
+
+static int uwifi_find_installers(struct kc_usb_probe_entry **list) {
+    return kc_usb_find_ids(uwifi_installer_ids, list);
+}
+
 /* Devices in bus order, so indexes are stable between calls */
-static int uwifi_find(struct kc_usb_probe_entry ***arr, size_t *n, struct kc_usb_probe_entry **list) {
+static int uwifi_find(struct kc_usb_probe_entry ***arr, size_t *n, struct kc_usb_probe_entry **list,
+        int (*find)(struct kc_usb_probe_entry **)) {
     struct kc_usb_probe_entry *e;
     int r;
 
     *arr = NULL;
     *n = 0;
 
-    if ((r = kc_usb_find_devices(list)) < 0)
+    if ((r = find(list)) < 0)
         return r;
 
     if (r == 0)
@@ -168,7 +182,7 @@ int uwifi_list(struct uwifi_dev_info **list, size_t *n) {
     *list = NULL;
     *n = 0;
 
-    if ((r = uwifi_find(&arr, n, &probe)) < 0)
+    if ((r = uwifi_find(&arr, n, &probe, kc_usb_find_devices)) < 0)
         return r;
 
     if (*n == 0)
@@ -194,7 +208,7 @@ struct uwifi_dev *uwifi_open(size_t index, unsigned int timeout_ms) {
     size_t n;
     int r;
 
-    if (uwifi_find(&arr, &n, &probe) < 0)
+    if (uwifi_find(&arr, &n, &probe, kc_usb_find_devices) < 0)
         return NULL;
 
     if (index >= n) {
@@ -265,6 +279,59 @@ int uwifi_list_unconfigured(struct uwifi_dev_info **list, size_t *n) {
 
     kc_usb_free_probe(probe);
     return 0;
+}
+
+int uwifi_list_installers(struct uwifi_dev_info **list, size_t *n) {
+    struct kc_usb_probe_entry **arr, *probe = NULL;
+    int r;
+
+    *list = NULL;
+    *n = 0;
+
+    if ((r = uwifi_find(&arr, n, &probe, uwifi_find_installers)) < 0)
+        return r;
+
+    if (*n == 0)
+        return 0;
+
+    if ((*list = calloc(*n, sizeof(**list))) == NULL) {
+        free(arr);
+        kc_usb_free_probe(probe);
+        return -ENOMEM;
+    }
+
+    for (size_t i = 0; i < *n; i++) {
+        const struct kc_usb_probe_entry *e = arr[i];
+        struct uwifi_dev_info *info = &(*list)[i];
+
+        snprintf(info->driver, sizeof(info->driver), "%s", (const char *) e->id->driver_info);
+        info->vid = e->vid;
+        info->pid = e->pid;
+        info->bus = e->bus;
+        info->address = e->address;
+        snprintf(info->path, sizeof(info->path), "%s", e->path);
+        info->speed = uwifi_speed_name(e->speed);
+    }
+
+    free(arr);
+    kc_usb_free_probe(probe);
+    return 0;
+}
+
+int uwifi_eject_installer(const struct uwifi_dev_info *info) {
+    struct kc_usb_probe_entry *probe = NULL, *e;
+    int r;
+
+    if ((r = uwifi_find_installers(&probe)) < 0)
+        return r;
+
+    r = -ENODEV;
+    for (e = probe; e != NULL; e = e->next)
+        if (e->bus == info->bus && e->address == info->address)
+            r = kc_usb_storage_eject(e);
+
+    kc_usb_free_probe(probe);
+    return r;
 }
 
 int uwifi_find_ifname(const char *ifname, struct uwifi_dev_info *info) {

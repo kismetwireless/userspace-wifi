@@ -66,6 +66,13 @@ int uwifi_list(struct uwifi_dev_info **list, size_t *n);
  * can't be opened until they're replugged; ifname holds only the driver prefix, such as
  * "rtw8814a".  Free with free(). */
 int uwifi_list_unconfigured(struct uwifi_dev_info **list, size_t *n);
+/* Lists adapters showing their Windows driver install CD instead of their Wi-Fi interface;
+ * driver holds the chip vendor and ifname is empty.  Free with free(). */
+int uwifi_list_installers(struct uwifi_dev_info **list, size_t *n);
+/* Ejects an install CD listed by uwifi_list_installers(), so the adapter re-enumerates
+ * as its Wi-Fi interface a few seconds later.  -EACCES when the host's storage driver won't
+ * let go of it (macOS, unless run as root). */
+int uwifi_eject_installer(const struct uwifi_dev_info *info);
 
 /* Opens the index-th supported adapter, loading firmware; NULL on failure */
 struct uwifi_dev *uwifi_open(size_t index, unsigned int timeout_ms);
