@@ -164,7 +164,7 @@ typedef unsigned long kernel_ulong_t;
     static inline _type class_##_name##_constructor(_type _T) { _lock; return _T; }
 #define DEFINE_GUARD_COND(_name, _ext, _cond)
 #define guard(_name) \
-    class_##_name##_t __UNIQUE_ID(guard) __attribute__((__cleanup__(class_##_name##_destructor))) = \
+    class_##_name##_t __UNIQUE_ID(guard) __attribute__((__unused__, __cleanup__(class_##_name##_destructor))) = \
         class_##_name##_constructor
 #define scoped_guard(_name, args...) \
     for (class_##_name##_t __scope __attribute__((__cleanup__(class_##_name##_destructor))) = \
