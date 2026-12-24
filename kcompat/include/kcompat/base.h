@@ -40,6 +40,11 @@
 #error "kcompat currently supports little-endian hosts only"
 #endif
 
+/* Drivers such as rtw88 use this kernel macro to select bitfield layouts. */
+#ifndef __LITTLE_ENDIAN
+#define __LITTLE_ENDIAN __ORDER_LITTLE_ENDIAN__
+#endif
+
 /* Types */
 typedef uint8_t u8;
 typedef uint16_t u16;
